@@ -24,6 +24,8 @@ export const INCOMPLETE_REASON = {
 export const TOOL_ERROR = {
     unknownTool: 'unknown tool',
     error: 'error',
+    invalidArg: (name: string) => `invalid argument: ${name} is not a number`,
+    invalidDoneResult: 'done called without a valid result',
 } as const;
 
 export const TRACE_TYPE = {

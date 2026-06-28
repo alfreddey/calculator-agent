@@ -12,11 +12,11 @@ export interface TraceEntry {
     responseId: string;
     status: string | undefined;
     incompleteReason?: string;
-    error?: object | null;
-    promptTokens?: number;
+    error?: unknown;
+    inputTokens?: number;
     outputTokens?: number;
-    items: TraceItem[];
-    decisions: string[];
+    traceItems: TraceItem[];
+    decisionLog: string[];
     durationMs: number;
 }
 
@@ -33,16 +33,16 @@ export function print() {
         console.log(`  status:       ${trace.status}${trace.incompleteReason ? ` (${trace.incompleteReason})` : ''}`);
         console.log(`  response:     ${trace.responseId}`);
         console.log(`  duration:     ${trace.durationMs}ms`);
-        console.log(`  tokens:       ${trace.promptTokens ?? '?'} in / ${trace.outputTokens ?? '?'} out`);
+        console.log(`  tokens:       ${trace.inputTokens ?? '?'} in / ${trace.outputTokens ?? '?'} out`);
 
-        if (trace.decisions.length) {
+        if (trace.decisionLog.length) {
             console.log(`  decisions:`);
-            for (const decision of trace.decisions) {
+            for (const decision of trace.decisionLog) {
                 console.log(`    - ${decision}`);
             }
         }
 
-        for (const item of trace.items) {
+        for (const item of trace.traceItems) {
             if (item.type === 'function_call') {
                 console.log(`  tool call:    ${item.name}(${item.arguments})`);
                 if (item.result !== undefined) {

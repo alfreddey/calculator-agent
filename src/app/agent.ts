@@ -6,14 +6,14 @@ import { ITEM_TYPE, STATUS, INCOMPLETE_REASON } from './constants';
 import { type TraceItem, record, print, clear } from './trace';
 import { type TurnOutcome, handleResponseOutput } from './handlers';
 
-function createInitialInput(userMessage: string): OpenAI.Responses.ResponseInputItem[] {
+function createInitialMessages(userMessage: string): OpenAI.Responses.ResponseInputItem[] {
     return [{ role: 'user', content: userMessage, type: ITEM_TYPE.message }];
 }
 
-async function runAgent(userMessage: string, withTrace = false) {
-    const input = createInitialInput(userMessage);
+async function runAgent(userMessage: string, enableTracing = false) {
+    const input = createInitialMessages(userMessage);
 
-    if (withTrace) clear();
+    if (enableTracing) clear();
 
     for (let turn = 0; turn < MAX_TURN; turn++) {
         const turnStart = Date.now();
@@ -25,20 +25,20 @@ async function runAgent(userMessage: string, withTrace = false) {
             input,
         });
 
-        const items: TraceItem[] = [];
-        const decisions: string[] = [];
+        const traceItems: TraceItem[] = [];
+        const decisionLog: string[] = [];
 
-        const recordTurn = (status: string | undefined, error?: object | null) => {
+        const recordTurn = (status: string | undefined, error?: unknown) => {
             record({
                 turn,
                 timestamp: new Date().toISOString(),
                 responseId: response.id,
                 status,
                 error,
-                promptTokens: response.usage?.input_tokens,
+                inputTokens: response.usage?.input_tokens,
                 outputTokens: response.usage?.output_tokens,
-                items,
-                decisions,
+                traceItems,
+                decisionLog,
                 durationMs: Date.now() - turnStart,
             });
         };
@@ -46,41 +46,41 @@ async function runAgent(userMessage: string, withTrace = false) {
         if (response.status === STATUS.incomplete) {
             const reason = response.incomplete_details?.reason;
             if (reason === INCOMPLETE_REASON.maxOutputTokens) {
-                decisions.push('Incomplete: max output tokens reached');
+                decisionLog.push('Incomplete: max output tokens reached');
                 break;
             }
             if (reason === INCOMPLETE_REASON.contentFilter) {
-                decisions.push('Incomplete: content filter triggered');
+                decisionLog.push('Incomplete: content filter triggered');
                 break;
             }
         }
 
         if (response.status === STATUS.failed) {
-            decisions.push('Failed');
+            decisionLog.push('Failed');
             recordTurn(STATUS.failed, response.error);
             break;
         }
 
         if (response.status !== STATUS.completed) {
-            decisions.push(`Unexpected status: ${response.status}, retrying`);
+            decisionLog.push(`Unexpected status: ${response.status}, retrying`);
             recordTurn(response.status);
             continue;
         }
 
-        decisions.push('Completed');
+        decisionLog.push('Completed');
 
-        const outcome: TurnOutcome = handleResponseOutput(response, input, items, decisions);
+        const outcome: TurnOutcome = handleResponseOutput(response, input, traceItems, decisionLog);
 
         if (outcome.kind === 'done') {
             recordTurn(STATUS.completed);
-            if (withTrace) print();
+            if (enableTracing) print();
             return outcome.value;
         }
 
         recordTurn(STATUS.completed);
 
         if (outcome.kind === 'message') {
-            if (withTrace) print();
+            if (enableTracing) print();
             return outcome.value;
         }
     }

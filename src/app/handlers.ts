@@ -4,9 +4,21 @@ import { type TraceItem } from './trace';
 
 export type ToolHandler = (args: any) => string;
 
+function isFiniteNumber(value: unknown): value is number {
+    return typeof value === 'number' && Number.isFinite(value);
+}
+
 const TOOL_HANDLERS: Record<string, ToolHandler> = {
-    [TOOL_NAME.add]: (args) => String(args.a + args.b),
-    [TOOL_NAME.multiply]: (args) => String(args.a * args.b),
+    [TOOL_NAME.add]: (args) => {
+        if (!isFiniteNumber(args.a)) return TOOL_ERROR.invalidArg('a');
+        if (!isFiniteNumber(args.b)) return TOOL_ERROR.invalidArg('b');
+        return String(args.a + args.b);
+    },
+    [TOOL_NAME.multiply]: (args) => {
+        if (!isFiniteNumber(args.a)) return TOOL_ERROR.invalidArg('a');
+        if (!isFiniteNumber(args.b)) return TOOL_ERROR.invalidArg('b');
+        return String(args.a * args.b);
+    },
 };
 
 export type TurnOutcome =
@@ -17,8 +29,8 @@ export type TurnOutcome =
 export function handleResponseOutput(
     response: OpenAI.Responses.Response,
     input: OpenAI.Responses.ResponseInputItem[],
-    items: TraceItem[],
-    decisions: string[],
+    traceItems: TraceItem[],
+    decisionLog: string[],
 ): TurnOutcome {
     let hasToolCall = false;
 
@@ -28,10 +40,24 @@ export function handleResponseOutput(
         hasToolCall = true;
 
         if (outputItem.name === TOOL_NAME.done) {
-            const doneArgs = JSON.parse(outputItem.arguments);
-            items.push({ type: TRACE_TYPE.functionCall, name: TOOL_NAME.done, arguments: outputItem.arguments });
-            decisions.push(`Done called, result = ${doneArgs.result}`);
-            return { kind: 'done', value: doneArgs.result };
+            let doneArgs: Record<string, unknown>;
+            try {
+                doneArgs = JSON.parse(outputItem.arguments);
+            } catch {
+                doneArgs = {};
+            }
+            traceItems.push({ type: TRACE_TYPE.functionCall, name: TOOL_NAME.done, arguments: outputItem.arguments });
+            if (!isFiniteNumber(doneArgs.result)) {
+                decisionLog.push('Done called with invalid result');
+                input.push({
+                    type: ITEM_TYPE.functionCallOutput,
+                    call_id: outputItem.call_id,
+                    output: TOOL_ERROR.invalidDoneResult,
+                });
+                continue;
+            }
+            decisionLog.push(`Done called, result = ${doneArgs.result}`);
+            return { kind: 'done', value: String(doneArgs.result) };
         }
 
         input.push(outputItem);
@@ -45,8 +71,8 @@ export function handleResponseOutput(
             result = TOOL_ERROR.error;
         }
 
-        items.push({ type: TRACE_TYPE.functionCall, name: outputItem.name, arguments: outputItem.arguments, result });
-        decisions.push(`${outputItem.name} = ${result}`);
+        traceItems.push({ type: TRACE_TYPE.functionCall, name: outputItem.name, arguments: outputItem.arguments, result });
+        decisionLog.push(`${outputItem.name} = ${result}`);
 
         input.push({
             type: ITEM_TYPE.functionCallOutput,
@@ -58,11 +84,11 @@ export function handleResponseOutput(
     if (!hasToolCall) {
         for (const outputItem of response.output) {
             if (outputItem.type === ITEM_TYPE.message) {
-                items.push({ type: TRACE_TYPE.message, result: response.output_text });
+                traceItems.push({ type: TRACE_TYPE.message, result: response.output_text });
                 input.push(outputItem);
             }
         }
-        decisions.push(DECISION_LABEL.noToolCalls);
+        decisionLog.push(DECISION_LABEL.noToolCalls);
         return { kind: 'message', value: response.output_text };
     }
 

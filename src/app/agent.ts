@@ -2,19 +2,16 @@ import OpenAI from 'openai';
 import { model, MAX_TURN, client } from './config';
 import { tools } from './tools';
 import { SYSTEM_PROMPT } from './prompt';
-import { FN, ITEM_TYPE, STATUS, INCOMPLETE_REASON, RESULT } from './constants';
+import { ITEM_TYPE, STATUS, INCOMPLETE_REASON } from './constants';
 import { type TraceItem, record, print, clear } from './trace';
+import { type TurnOutcome, handleResponseOutput } from './handlers';
 
-const input: OpenAI.Responses.ResponseInputItem[] = [
-    {
-        role: 'user',
-        content: 'solve 2 + 2',
-        type: ITEM_TYPE.message,
-    },
-];
+function createInitialInput(userMessage: string): OpenAI.Responses.ResponseInputItem[] {
+    return [{ role: 'user', content: userMessage, type: ITEM_TYPE.message }];
+}
 
-async function run(userMessage: string, withTrace = false) {
-    (input[0] as OpenAI.Responses.EasyInputMessage).content = userMessage;
+async function runAgent(userMessage: string, withTrace = false) {
+    const input = createInitialInput(userMessage);
 
     if (withTrace) clear();
 
@@ -28,8 +25,8 @@ async function run(userMessage: string, withTrace = false) {
             input,
         });
 
-        const decisions: string[] = [];
         const items: TraceItem[] = [];
+        const decisions: string[] = [];
 
         const recordTurn = (status: string | undefined, error?: object | null) => {
             record({
@@ -72,72 +69,24 @@ async function run(userMessage: string, withTrace = false) {
 
         decisions.push('Completed');
 
-        let hasFunctionCall = false;
+        const outcome: TurnOutcome = handleResponseOutput(response, input, items, decisions);
 
-        for (const item of response.output) {
-            if (item.type !== ITEM_TYPE.functionCall) continue;
-
-            hasFunctionCall = true;
-
-            if (item.name === FN.done) {
-                const args = JSON.parse(item.arguments);
-                items.push({ type: 'function_call', name: FN.done, arguments: item.arguments });
-                decisions.push(`Done called, result = ${args.result}`);
-
-                recordTurn(STATUS.completed);
-
-                if (withTrace) print();
-
-                return args.result;
-            }
-
-            input.push(item);
-
-            let result: string;
-            try {
-                const args = JSON.parse(item.arguments);
-                if (item.name === FN.add) {
-                    result = String(args.a + args.b);
-                } else if (item.name === FN.multiply) {
-                    result = String(args.a * args.b);
-                } else {
-                    result = RESULT.unknownTool;
-                }
-            } catch {
-                result = RESULT.error;
-            }
-
-            items.push({ type: 'function_call', name: item.name, arguments: item.arguments, result });
-            decisions.push(`${item.name} = ${result}`);
-
-            input.push({
-                type: ITEM_TYPE.functionCallOutput,
-                call_id: item.call_id,
-                output: result,
-            });
-        }
-
-        if (!hasFunctionCall) {
-            for (const item of response.output) {
-                if (item.type === ITEM_TYPE.message) {
-                    const text = response.output_text;
-                    items.push({ type: 'message', result: text });
-                    input.push(item);
-                }
-            }
-            decisions.push('No tool calls — final answer received');
+        if (outcome.kind === 'done') {
+            recordTurn(STATUS.completed);
+            if (withTrace) print();
+            return outcome.value;
         }
 
         recordTurn(STATUS.completed);
 
-        if (!hasFunctionCall) {
+        if (outcome.kind === 'message') {
             if (withTrace) print();
-            return response.output_text;
+            return outcome.value;
         }
     }
 }
 
-; (async () => {
-    const result = await run('solve 2 + 2 * 4 - 10 + 4 * 23', true);
+(async () => {
+    const result = await runAgent('solve 2 + 2 * 4 - 10 + 4 * 23', true);
     if (result !== undefined) console.log(result);
 })();

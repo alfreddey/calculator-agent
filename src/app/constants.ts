@@ -1,4 +1,4 @@
-export const FN = {
+export const TOOL_NAME = {
     add: 'add',
     multiply: 'multiply',
     done: 'done',
@@ -21,7 +21,16 @@ export const INCOMPLETE_REASON = {
     contentFilter: 'content_filter',
 } as const;
 
-export const RESULT = {
+export const TOOL_ERROR = {
     unknownTool: 'unknown tool',
     error: 'error',
+} as const;
+
+export const TRACE_TYPE = {
+    functionCall: 'function_call',
+    message: 'message',
+} as const;
+
+export const DECISION_LABEL = {
+    noToolCalls: 'No tool calls — final answer received',
 } as const;

@@ -27,22 +27,22 @@ export function record(entry: TraceEntry) {
 }
 
 export function print() {
-    for (const t of traces) {
+    for (const trace of traces) {
         console.log('');
-        console.log(`=== Turn ${t.turn} ===`);
-        console.log(`  status:       ${t.status}${t.incompleteReason ? ` (${t.incompleteReason})` : ''}`);
-        console.log(`  response:     ${t.responseId}`);
-        console.log(`  duration:     ${t.durationMs}ms`);
-        console.log(`  tokens:       ${t.promptTokens ?? '?'} in / ${t.outputTokens ?? '?'} out`);
+        console.log(`=== Turn ${trace.turn} ===`);
+        console.log(`  status:       ${trace.status}${trace.incompleteReason ? ` (${trace.incompleteReason})` : ''}`);
+        console.log(`  response:     ${trace.responseId}`);
+        console.log(`  duration:     ${trace.durationMs}ms`);
+        console.log(`  tokens:       ${trace.promptTokens ?? '?'} in / ${trace.outputTokens ?? '?'} out`);
 
-        if (t.decisions.length) {
+        if (trace.decisions.length) {
             console.log(`  decisions:`);
-            for (const d of t.decisions) {
-                console.log(`    - ${d}`);
+            for (const decision of trace.decisions) {
+                console.log(`    - ${decision}`);
             }
         }
 
-        for (const item of t.items) {
+        for (const item of trace.items) {
             if (item.type === 'function_call') {
                 console.log(`  tool call:    ${item.name}(${item.arguments})`);
                 if (item.result !== undefined) {

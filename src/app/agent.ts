@@ -87,6 +87,6 @@ async function runAgent(userMessage: string, enableTracing = false) {
 }
 
 (async () => {
-    const result = await runAgent('solve 2 + 2 * 4 - 10 + 4 * 23', true);
+    const result = await runAgent('(12 + 34) - 12', true);
     if (result !== undefined) console.log(result);
 })();

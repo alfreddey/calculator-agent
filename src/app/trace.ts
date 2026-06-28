@@ -44,13 +44,13 @@ export function print() {
 
         for (const item of trace.traceItems) {
             if (item.type === 'function_call') {
-                console.log(`  tool call:    ${item.name}(${item.arguments})`);
+                console.log(`  tool call: ${item.name}(${item.arguments})`);
                 if (item.result !== undefined) {
-                    console.log(`  tool result:  ${item.result}`);
+                    console.log(`    -> ${item.result}`);
                 }
             }
             if (item.type === 'message') {
-                console.log(`  message:      ${item.result ? item.result.slice(0, 200) : '(empty)'}`);
+                console.log(`  message:   ${item.result ? item.result.slice(0, 200) : '(empty)'}`);
             }
         }
     }
